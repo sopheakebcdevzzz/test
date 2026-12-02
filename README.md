@@ -1,168 +1,199 @@
-# YOLO + ArcFace Face Recognition Attendance System
+# Face Recognition Attendance System
 
-A face recognition attendance system that uses **YOLO-face** for face detection and **ArcFace** for face recognition.
-
-The project consists of a Python backend and a React frontend, with Supabase used for data storage and other backend services.
+A full-stack attendance application that combines YOLO face detection, InsightFace ArcFace embeddings, FastAPI, React, and Supabase.
 
 ## Features
 
-* Face detection using YOLO-face
-* Face recognition using ArcFace
-* Attendance management
-* Python backend API
-* React frontend
-* Supabase integration
+- Manage subjects and students
+- Upload and associate student images
+- Build a subject-specific face embedding database
+- Recognize faces from a webcam or IP camera stream
+- Automatically mark attendance once per student per subject per day
+- View, filter, export, and delete attendance records
+- Track face-database processing progress
+
+## Architecture
+
+```text
+React/Vite frontend
+        |
+        | REST API and Supabase client
+        v
+FastAPI backend
+        |
+        +--> Supabase (students, subjects, images, attendance)
+        |
+        +--> YOLO face detector
+        +--> InsightFace/ArcFace embeddings
+        +--> .npy face databases
+```
+
+The frontend manages CRUD operations and live video display. The backend:
+
+1. Downloads student images for a subject.
+2. Crops detected faces with YOLO.
+3. Generates normalized ArcFace embeddings.
+4. Saves the database as `face_databases/face_db_subject_<subject_id>.npy`.
+5. Uses those embeddings for live recognition and attendance marking.
 
 ## Project Structure
 
 ```text
-yolo_arcface_face_recognition_attendance_system/
-│
-│
+full-stack/
 ├── backend-gpu/
-│   └── Python backend
-│
-├── frontend/
-│   └── React frontend
-│
-├── .gitignore
-└── README.md
+│   ├── main.py
+│   ├── requirements.txt
+│   ├── .env.example
+│   ├── yolov8n-face-lindevs.pt
+│   ├── app/
+│   │   ├── routers/
+│   │   ├── services/
+│   │   ├── routes.py
+│   │   └── utils.py
+│   ├── face_databases/
+│   ├── tmp_raw/
+│   └── tmp_yolo/
+└── frontend/
+    ├── src/
+    ├── public/
+    ├── package.json
+    └── .env.example
 ```
 
-## Technologies
+## Requirements
 
 ### Backend
 
-* Python
-* YOLO
-* ArcFace
-* FastAPI
-* Supabase
+- Python 3.10 or newer
+- NVIDIA GPU with a compatible CUDA environment
+- A Supabase project
+- YOLO face model file in `backend-gpu/yolov8n-face-lindevs.pt`
 
 ### Frontend
 
-* React
-* JavaScript
-* Vite
+- Node.js 18 or newer
+- npm
 
-### Database / Services
+## Supabase Setup
 
-* Supabase
+Create tables for:
 
-## Getting Started
+- `subjects`
+- `students`
+- `student_subject`
+- `student_images`
+- `attendance`
 
-### 1. Clone the Repository
+Required relationships and common fields:
 
-```bash
-git clone https://github.com/SitSoum/Face-Recognition-attendance-system-from-Computer-Graphic-Class-ITE-Year3.git
-cd yolo_arcface_face_recognition_attendance_system
-```
+- `subjects(id, name, deleted)`
+- `students(id, name, deleted)`
+- `student_subject(student_id, subject_id)`
+- `student_images(id, student_id, image_url, deleted)`
+- `attendance(id, student_id, subject_id, subject_name, timestamp, date, status)`
 
-### 2. Backend Setup
+The frontend also needs access to the Supabase Storage bucket from which `student_images.image_url` values are loaded.
+
+## Backend Setup
 
 ```bash
 cd backend-gpu
-```
-
-Create and activate a virtual environment:
-
-```bash
-python -m venv venv
-```
-
-Windows:
-
-```bash
-venv\Scripts\activate
-```
-
-Install dependencies:
-
-```bash
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env
 ```
 
-### 3. Environment Variables
-
-Create a `.env` file in the appropriate backend directory.
-
-Example:
+Edit `.env`:
 
 ```env
-SUPABASE_URL=your_supabase_url
-SUPABASE_KEY=your_supabase_key
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_KEY=your-service-role-key
 ```
 
-Do not commit `.env` files to GitHub.
+Start the API:
 
-### 4. Frontend Setup
+```bash
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
 
-Open another terminal:
+API documentation is available at:
+
+- Swagger UI: `http://localhost:8000/docs`
+- OpenAPI JSON: `http://localhost:8000/openapi.json`
+
+## Frontend Setup
 
 ```bash
 cd frontend
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Create a `.env` file if required:
-
-```env
-VITE_SUPABASE_URL=your_supabase_url
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-```
-
-Start the development server:
-
-```bash
+npm ci
+cp .env.example .env
 npm run dev
 ```
 
-## Running the Project
+Edit `.env`:
 
-Start the Python backend first with terminal.
+```env
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY=your-public-anon-or-publishable-key
+```
+
+The Vite development server normally runs at `http://localhost:5173`.
+
+## API Overview
+
+| Area | Endpoints |
+|---|---|
+| System | `GET /health` |
+| Subjects | `GET/POST /subjects`, `PUT/DELETE /subjects/{subject_id}` |
+| Students | `GET/POST /students`, `PUT/DELETE /students/{student_id}` |
+| Student images | `GET /student-images/{student_id}`, `POST /student-images/`, `DELETE /student-images/{image_id}` |
+| Student-subject links | `POST/DELETE /student-subject`, `GET /student-subject/subject/{subject_id}`, `GET /student-subject/student/{student_id}` |
+| Face database | `POST /students/update-face-db/subject/{subject_id}`, `GET /students/update-face-db/progress/{subject_id}`, `GET /students/feature-db-count/{subject_id}` |
+| Live recognition | `GET /video_feed_webcam/{subject_id}`, `GET /video_feed_ip/{ip}/{subject_id}` |
+| Recognition | `POST /recognize/` |
+| Attendance | `GET/POST/DELETE /attendance`, `GET /attendance/today`, `POST /attendance/reset` |
+
+The live-recognition stream marks recognized faces as present when the similarity score is above `0.6`. The embedding matching threshold is configured in `app/services/face_database.py`.
+
+## Recognition Workflow
+
+1. Add a subject.
+2. Add students and assign them to the subject.
+3. Upload student images.
+4. Start the face-database update for the subject.
+5. Open the live-recognition page.
+6. Select the subject and camera source.
+7. Verify recognized attendance records.
+
+## Validation
+
+Backend syntax:
 
 ```bash
 cd backend-gpu
-uvicorn main:app --reload
+python3 -m compileall -q app main.py
 ```
 
-Then open up another terminal start the React frontend:
+Frontend build:
 
 ```bash
 cd frontend
-npm run dev
+npm ci
+npm run build
 ```
 
-Open the URL shown by Vite in your browser.
-
-## Environment Variables
-
-For security, sensitive information should be stored in `.env` files.
-
-Example `.env.example` files can be provided so other developers know which environment variables are required without exposing actual credentials.
-
-## Git Workflow
-
-After making changes:
+Frontend lint:
 
 ```bash
-git status
-git add .
-git commit -m "Describe your changes"
-git push
+cd frontend
+npm run lint
 ```
 
-Do not commit:
+## Security
 
-```text
-.env
-node_modules/
-__pycache__/
-venv/
-dist/
-```
+- Never commit `.env` files or service-role keys.
+- Use the Supabase service-role key only in the backend.
+- Use a publishable/anon key in the browser frontend.
+- Configure CORS for the production frontend origin instead of using `allow_origins=["*"]`.
+- Restrict Supabase Storage and database policies according to the application's users.

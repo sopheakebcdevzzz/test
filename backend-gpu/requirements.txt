@@ -8,3 +8,5 @@ onnxruntime-gpu
 python-multipart
 requests
 pydantic
+supabase
+python-dotenv
